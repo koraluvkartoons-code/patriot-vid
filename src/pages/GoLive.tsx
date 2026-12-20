@@ -28,6 +28,7 @@ export default function GoLive() {
   const [title, setTitle] = useState("Live with Patriot");
   const [streamId, setStreamId] = useState<string | null>(null);
   const [isLive, setIsLive] = useState(false);
+  const [starting, setStarting] = useState(false);
   const [cams, setCams] = useState<MediaDeviceInfo[]>([]);
   const [mics, setMics] = useState<MediaDeviceInfo[]>([]);
   const [camId, setCamId] = useState<string>("");
@@ -51,6 +52,10 @@ export default function GoLive() {
   const startTimeRef = useRef<number>(0);
   const streamIdRef = useRef<string | null>(null);
   const stoppingRef = useRef(false);
+  const pendingUploadsRef = useRef(new Set<Promise<void>>());
+  const recorderTracksRef = useRef<MediaStreamTrack[]>([]);
+  const camOnRef = useRef(camOn);
+  camOnRef.current = camOn;
   // Compositor for recording camera + screen together
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const camSrcVideoRef = useRef<HTMLVideoElement | null>(null);
@@ -59,6 +64,17 @@ export default function GoLive() {
 
   useEffect(() => { fetchProfiles().then(setProfiles); }, []);
   useEffect(() => { if (!userId) navigate("/"); }, [userId, navigate]);
+
+  useEffect(() => () => {
+    stoppingRef.current = true;
+    if (rotateTimerRef.current) clearTimeout(rotateTimerRef.current);
+    if (recorderRef.current?.state === "recording") recorderRef.current.stop();
+    camTrackRef.current?.stop(); micTrackRef.current?.stop(); screenTrackRef.current?.stop(); screenAudioTrackRef.current?.stop();
+    recorderTracksRef.current.forEach(t => t.stop());
+    if (rafRef.current != null) cancelAnimationFrame(rafRef.current);
+    void roomRef.current?.disconnect();
+    if (streamIdRef.current) void supabase.from("streams").update({ status: "ended", ended_at: new Date().toISOString() }).eq("id", streamIdRef.current);
+  }, []);
 
   const loadDevices = async () => {
     const devs = await navigator.mediaDevices.enumerateDevices();
@@ -101,12 +117,12 @@ export default function GoLive() {
           const scale = Math.min(canvas.width / sw, canvas.height / sh);
           const w = sw * scale, h = sh * scale;
           ctx.drawImage(scr, (canvas.width - w) / 2, (canvas.height - h) / 2, w, h);
-          if (cam && cam.videoWidth > 0 && camOn) {
+          if (cam && cam.videoWidth > 0 && camOnRef.current) {
             const pipW = canvas.width * 0.22;
             const pipH = pipW * (cam.videoHeight / cam.videoWidth);
             ctx.drawImage(cam, canvas.width - pipW - 16, canvas.height - pipH - 16, pipW, pipH);
           }
-        } else if (cam && cam.videoWidth > 0) {
+        } else if (cam && cam.videoWidth > 0 && camOnRef.current) {
           const sw = cam.videoWidth, sh = cam.videoHeight;
           const scale = Math.min(canvas.width / sw, canvas.height / sh);
           const w = sw * scale, h = sh * scale;
@@ -140,7 +156,9 @@ export default function GoLive() {
       }
     }
     startCompositorLoop();
+    recorderTracksRef.current.forEach(t => t.stop());
     const canvasStream = canvasRef.current!.captureStream(30);
+    recorderTracksRef.current = canvasStream.getVideoTracks();
     const tracks: MediaStreamTrack[] = [...canvasStream.getVideoTracks()];
     if (micTrackRef.current) tracks.push(micTrackRef.current.mediaStreamTrack);
     if (screenAudioTrackRef.current) tracks.push(screenAudioTrackRef.current);
@@ -157,6 +175,7 @@ export default function GoLive() {
     if (error) { console.error("seg upload", error); return; }
     const url = supabase.storage.from("stream-recordings").getPublicUrl(path).data.publicUrl;
     segmentsRef.current.push({ path, url, index });
+    segmentsRef.current.sort((a, b) => a.index - b.index);
     setSegCount(segmentsRef.current.length);
     // Persist segments + first as recording_url for thumbnails.
     await supabase.from("streams").update({
@@ -177,8 +196,11 @@ export default function GoLive() {
     const idx = segIndexRef.current++;
     rec.ondataavailable = e => { if (e.data.size > 0) chunks.push(e.data); };
     rec.onstop = async () => {
+      if (rotateTimerRef.current) { clearTimeout(rotateTimerRef.current); rotateTimerRef.current = null; }
       const blob = new Blob(chunks, { type: "video/webm" });
-      uploadSegment(blob, idx);
+      const upload = uploadSegment(blob, idx);
+      pendingUploadsRef.current.add(upload);
+      void upload.finally(() => pendingUploadsRef.current.delete(upload));
       if (!stoppingRef.current) startRecorderCycle();
     };
     rec.start();
@@ -190,8 +212,10 @@ export default function GoLive() {
 
   const goLive = async () => {
     if (!userId) return;
+    if (starting) return;
+    setStarting(true);
     try {
-      await navigator.mediaDevices.getUserMedia({ video: true, audio: true });
+      // LiveKit obtains the requested devices below; do not leave a second capture running.
       await loadDevices();
 
       const room_name = `stream-${crypto.randomUUID()}`;
@@ -230,6 +254,7 @@ export default function GoLive() {
         deviceId: camId || undefined,
         resolution: { width: q.width, height: q.height, frameRate: q.frameRate },
       });
+      camTrackRef.current = camTrack;
       const micTrack = await createLocalAudioTrack({ deviceId: micId || undefined });
       camTrackRef.current = camTrack;
       micTrackRef.current = micTrack;
@@ -246,8 +271,13 @@ export default function GoLive() {
       setIsLive(true);
       toast.success("You are LIVE 🔴");
     } catch (e: any) {
+      stoppingRef.current = true;
+      camTrackRef.current?.stop(); micTrackRef.current?.stop();
+      await roomRef.current?.disconnect(); roomRef.current = null;
+      if (streamIdRef.current) await supabase.from("streams").update({ status: "ended", ended_at: new Date().toISOString() }).eq("id", streamIdRef.current);
+      setStreamId(null); streamIdRef.current = null;
       toast.error(e?.message || "Failed to go live");
-    }
+    } finally { setStarting(false); }
   };
 
   const toggleScreen = async () => {
@@ -327,8 +357,9 @@ export default function GoLive() {
       if (rafRef.current != null) { cancelAnimationFrame(rafRef.current); rafRef.current = null; }
       await roomRef.current?.disconnect();
 
-      // wait briefly for last segment upload
-      await new Promise(r => setTimeout(r, 800));
+      recorderTracksRef.current.forEach(t => t.stop());
+      // Await actual uploads rather than racing them with an arbitrary delay.
+      await Promise.all([...pendingUploadsRef.current]);
 
       await supabase.from("streams").update({
         status: "ended",
@@ -370,7 +401,7 @@ export default function GoLive() {
             {!isLive ? (
               <div className="space-y-3 bg-card rounded-lg p-4 border border-border">
                 <Input value={title} onChange={e => setTitle(e.target.value)} placeholder="Stream title" />
-                <Button onClick={goLive} className="w-full bg-red-600 hover:bg-red-500 text-white font-bold">🔴 GO LIVE</Button>
+                <Button onClick={goLive} disabled={starting} className="w-full bg-red-600 hover:bg-red-500 text-white font-bold">{starting ? "Connecting…" : "🔴 GO LIVE"}</Button>
               </div>
             ) : (
               <div className="space-y-3 bg-card rounded-lg p-4 border border-border">

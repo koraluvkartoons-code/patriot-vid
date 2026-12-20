@@ -81,6 +81,7 @@ export default function DocForm() {
         <div className="container max-w-3xl mx-auto px-3 py-2 flex items-center justify-between gap-2">
           <h1 className="text-base sm:text-xl font-extrabold tracking-tight text-primary">DOCFORM</h1>
           <div className="flex items-center gap-1">
+            <Link to="/background-recorder"><Button size="sm" variant="ghost" className="h-7 px-2 text-[11px]">RECORDER</Button></Link>
             <ThemeColorPicker scope="docform" />
             <Link to="/"><Button size="sm" variant="ghost" className="h-7 px-2 text-[11px]"><ArrowLeft className="w-3 h-3 mr-1" />BACK</Button></Link>
           </div>

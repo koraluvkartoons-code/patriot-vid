@@ -26,7 +26,13 @@ export default function Watch() {
 
   const screenVideoRef = useRef<HTMLVideoElement>(null);
   const camVideoRef = useRef<HTMLVideoElement>(null);
-  const audioRef = useRef<HTMLAudioElement>(null);
+  const audioContainerRef = useRef<HTMLDivElement>(null);
+  const remoteVideosRef = useRef(new Map<Track.Source, RemoteTrack>());
+  const audioTracksRef = useRef(new Map<string, HTMLMediaElement>());
+  const [connection, setConnection] = useState("Connecting…");
+  const [retry, setRetry] = useState(0);
+  const [audioBlocked, setAudioBlocked] = useState(false);
+  const [videoVersion, setVideoVersion] = useState(0);
   const stageRef = useRef<HTMLDivElement>(null);
   const roomRef = useRef<Room | null>(null);
   const userId = getCurrentUserId();
@@ -36,46 +42,63 @@ export default function Watch() {
   useEffect(() => {
     if (!streamId) return;
     let mounted = true;
+    let joinedRoom: Room | null = null;
+    setConnection("Connecting…");
     (async () => {
-      const { data } = await supabase.from("streams").select("*").eq("id", streamId).maybeSingle();
+      const { data, error } = await supabase.from("streams").select("*").eq("id", streamId).maybeSingle();
       if (!mounted) return;
+      if (error) throw error;
       if (!data) { toast.error("Stream not found"); navigate("/streams"); return; }
       setStream(data);
 
       if (data.status === "live") {
         const guestName = userId || getGuestName();
-        const { data: tok } = await supabase.functions.invoke("livekit-token", {
+        const { data: tok, error: tokenError } = await supabase.functions.invoke("livekit-token", {
           body: { room: data.room_name, identity: getGuestSessionId(), name: guestName, isHost: false },
         });
-        if (!(tok as any)?.token) return;
+        if (!mounted) return;
+        if (tokenError || !(tok as any)?.token) throw new Error((tok as any)?.error || "Unable to connect to this livestream.");
         const room = new Room({
           adaptiveStream: true,
           dynacast: true,
           publishDefaults: { simulcast: true },
         });
         roomRef.current = room;
+        joinedRoom = room;
 
         const attach = (track: RemoteTrack, pub: RemoteTrackPublication) => {
-          if (track.kind === Track.Kind.Audio && audioRef.current) { track.attach(audioRef.current); return; }
-          if (track.kind !== Track.Kind.Video) return;
-          const isScreen = pub.source === Track.Source.ScreenShare;
-          if (isScreen) {
-            if (screenVideoRef.current) track.attach(screenVideoRef.current);
-            setHasScreen(true);
-          } else {
-            if (camVideoRef.current) track.attach(camVideoRef.current);
+          if (!mounted) return;
+          if (track.kind === Track.Kind.Audio) {
+            const element = track.attach();
+            audioTracksRef.current.set(track.sid!, element);
+            audioContainerRef.current?.appendChild(element);
+            setVideoVersion(v => v + 1);
+            return;
           }
+          if (track.kind !== Track.Kind.Video) return;
+          remoteVideosRef.current.set(pub.source, track);
+          if (pub.source === Track.Source.ScreenShare) setHasScreen(true);
+          setVideoVersion(v => v + 1);
         };
         const detach = (track: RemoteTrack, pub: RemoteTrackPublication) => {
-          track.detach();
+          track.detach().forEach(el => el.remove());
+          audioTracksRef.current.delete(track.sid!);
+          if (remoteVideosRef.current.get(pub.source) === track) remoteVideosRef.current.delete(pub.source);
           if (pub.source === Track.Source.ScreenShare) setHasScreen(false);
+          setVideoVersion(v => v + 1);
         };
         room.on(RoomEvent.TrackSubscribed, attach);
         room.on(RoomEvent.TrackUnsubscribed, detach);
-        room.on(RoomEvent.ParticipantDisconnected, (_p: RemoteParticipant) => setHasScreen(false));
+        room.on(RoomEvent.Reconnecting, () => mounted && setConnection("Reconnecting…"));
+        room.on(RoomEvent.Reconnected, () => mounted && setConnection("Connected"));
+        room.on(RoomEvent.Disconnected, () => mounted && setConnection("Disconnected"));
+        room.on(RoomEvent.AudioPlaybackStatusChanged, () => mounted && setAudioBlocked(!room.canPlaybackAudio));
         await room.connect((tok as any).url, (tok as any).token);
+        if (!mounted) { await room.disconnect(); return; }
+        setConnection("Connected");
+        setAudioBlocked(!room.canPlaybackAudio);
       }
-    })();
+    })().catch(e => { if (mounted) { setConnection("Connection failed"); toast.error(e?.message || "Unable to connect to this livestream."); } });
 
     const ch = supabase.channel(`stream-${streamId}`)
       .on("postgres_changes", { event: "UPDATE", schema: "public", table: "streams", filter: `id=eq.${streamId}` },
@@ -84,10 +107,23 @@ export default function Watch() {
 
     return () => {
       mounted = false;
-      roomRef.current?.disconnect();
+      joinedRoom?.disconnect();
+      remoteVideosRef.current.clear();
+      audioTracksRef.current.forEach(el => el.remove());
+      audioTracksRef.current.clear();
+      setHasScreen(false);
       supabase.removeChannel(ch);
     };
-  }, [streamId, navigate, userId]);
+  }, [streamId, navigate, userId, retry]);
+
+  // Reattach after React mounts or replaces the camera/screen layout.
+  useEffect(() => {
+    remoteVideosRef.current.forEach((track, source) => {
+      const element = source === Track.Source.ScreenShare ? screenVideoRef.current : camVideoRef.current;
+      if (element) { track.detach(); track.attach(element); }
+    });
+    audioTracksRef.current.forEach(element => { element.volume = volume; element.muted = muted; audioContainerRef.current?.appendChild(element); });
+  }, [videoVersion, hasScreen, layout, stream?.status, volume, muted]);
 
   // PiP drag
   useEffect(() => {
@@ -128,6 +164,7 @@ export default function Watch() {
           <div>
             {isLive ? (
               <>
+                <div className="flex items-center gap-2 mb-2 text-sm" role="status">{connection}{(connection === "Connection failed" || connection === "Disconnected") && <Button size="sm" variant="secondary" onClick={() => setRetry(v => v + 1)}>Reconnect stream</Button>}{audioBlocked && <Button size="sm" onClick={async () => { try { await roomRef.current?.startAudio(); setAudioBlocked(false); } catch { toast.error("Tap again to enable stream audio."); } }}>Enable stream audio</Button>}</div>
                 {hasScreen && (
                   <div className="flex gap-1 mb-2">
                     <Button size="sm" variant={layout === "pip" ? "default" : "secondary"} onClick={() => setLayout("pip")}><PictureInPicture2 className="w-4 h-4 mr-1" />PiP</Button>
@@ -159,17 +196,18 @@ export default function Watch() {
                       )}
                     </div>
                   )}
-                  <audio ref={audioRef} autoPlay />
+                  <div ref={audioContainerRef} className="hidden" />
                 </div>
                 <div className="flex items-center gap-2 mt-2 bg-card p-2 rounded-lg border border-border">
                   <Button size="sm" variant="secondary" onClick={() => {
                     const next = !muted; setMuted(next);
-                    if (audioRef.current) { audioRef.current.muted = next; audioRef.current.play().catch(() => {}); }
+                    audioTracksRef.current.forEach(el => { el.muted = next; el.play().catch(() => setAudioBlocked(true)); });
+                    void roomRef.current?.startAudio().catch(() => setAudioBlocked(true));
                   }}>{muted ? "🔇" : "🔊"}</Button>
                   <input type="range" min={0} max={1} step={0.01} value={volume}
                     onChange={e => {
                       const v = +e.target.value; setVolume(v);
-                      if (audioRef.current) { audioRef.current.volume = v; audioRef.current.muted = false; audioRef.current.play().catch(() => {}); }
+                      audioTracksRef.current.forEach(el => { el.volume = v; el.muted = false; el.play().catch(() => setAudioBlocked(true)); });
                       setMuted(false);
                     }}
                     className="flex-1 accent-pink-500" aria-label="Volume" />

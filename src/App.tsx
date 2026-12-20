@@ -14,6 +14,7 @@ import Project117 from "./pages/Project117.tsx";
 import KAK from "./pages/KAK.tsx";
 import Yfere from "./pages/Yfere";
 import LexiFlux from "./pages/LexiFlux";
+import BackgroundRecorder from "./pages/BackgroundRecorder";
 import DocForm from "./pages/DocForm.tsx";
 import MarioRunFx from "@/components/MarioRunFx";
 
@@ -37,6 +38,7 @@ const App = () => (
           <Route path="/kak" element={<KAK />} />
           <Route path="/yfere" element={<Yfere />} />
           <Route path="/lexi-flux" element={<LexiFlux />} />
+          <Route path="/background-recorder" element={<BackgroundRecorder />} />
           <Route path="/docform" element={<DocForm />} />
           {/* ADD ALL CUSTOM ROUTES ABOVE THE CATCH-ALL "*" ROUTE */}
           <Route path="*" element={<NotFound />} />

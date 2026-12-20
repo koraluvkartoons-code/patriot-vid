@@ -14,3 +14,10 @@
 - [ ] Verify emote selection and X colors on mobile and desktop.
 - [ ] Add KEK scoreboard ranked by published post count, with usernames and saved selectable country flags.
 - [ ] Verify the KEK scoreboard and country selection on mobile and desktop.
+
+## Current request
+- [ ] Add Background Recorder next to DOCFORM with shared floating thoughts and optional room-sound animation.
+- [ ] Repair livestream connection, media attachment, audio playback, and microphone cleanup.
+- [ ] Verify the new page and streaming lifecycle in the browser and run targeted tests.
+- [ ] Audio storage choice awaits the owner's answer; default is sound-reactive only, with no audio saved.
+- [ ] Add permission-controlled optional private recording and an explicit public-publish choice.

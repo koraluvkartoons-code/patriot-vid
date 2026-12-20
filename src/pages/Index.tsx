@@ -194,6 +194,7 @@ export default function Index() {
           <Link to="/live"><Button size="sm" variant="ghost" className="h-7 px-2 text-[11px] text-term-red"><Radio className="w-3 h-3 mr-1" />GO_LIVE</Button></Link>
           <Link to="/polianigames"><Button size="sm" variant="ghost" className="h-7 px-2 text-[11px] text-term-purple hover:text-primary"><Gamepad2 className="w-3 h-3 mr-1" />POLIANIGAMES</Button></Link>
           <Link to="/docform"><Button size="sm" variant="ghost" className="h-7 px-2 text-[11px] text-foreground hover:text-primary"><FileText className="w-3 h-3 mr-1" />DOCFORM</Button></Link>
+          <Link to="/background-recorder"><Button size="sm" variant="ghost" className="h-7 px-2 text-[11px] text-foreground hover:text-primary">BACKGROUND RECORDER</Button></Link>
           <Link to="/streams"><Button size="sm" variant="ghost" className="h-7 px-2 text-[11px] text-foreground hover:text-primary"><Film className="w-3 h-3 mr-1" />STREAMS</Button></Link>
           <Sheet>
             <SheetTrigger asChild>
