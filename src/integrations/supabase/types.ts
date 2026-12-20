@@ -23,6 +23,7 @@ export type Database = {
           reason: string | null
           stream_id: string | null
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           expires_at: string
@@ -54,6 +55,7 @@ export type Database = {
           stream_id: string
           text: string | null
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           guest_name: string
@@ -96,6 +98,7 @@ export type Database = {
           id: string
           stream_id: string | null
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           expires_at: string
@@ -118,19 +121,20 @@ export type Database = {
           edited_at: string | null
           id: string
           is_archived: boolean
-          media: Json
+          media: NonNullable<Json>
           media_type: string | null
           media_url: string | null
           post_id: string
           text: string | null
           user_id: string
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           edited_at?: string | null
           id?: string
           is_archived?: boolean
-          media?: Json
+          media?: NonNullable<Json>
           media_type?: string | null
           media_url?: string | null
           post_id: string
@@ -142,7 +146,7 @@ export type Database = {
           edited_at?: string | null
           id?: string
           is_archived?: boolean
-          media?: Json
+          media?: NonNullable<Json>
           media_type?: string | null
           media_url?: string | null
           post_id?: string
@@ -168,6 +172,7 @@ export type Database = {
           updated_at: string
           username: string
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           id?: string
@@ -197,6 +202,7 @@ export type Database = {
           media_url: string | null
           text: string
         }
+        ComputedFields: never
         Insert: {
           author_name: string
           created_at?: string
@@ -238,6 +244,7 @@ export type Database = {
           name: string
           owner_name: string
         }
+        ComputedFields: never
         Insert: {
           background_color?: string
           background_type?: string | null
@@ -266,6 +273,7 @@ export type Database = {
           id: string
           text: string
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           id?: string
@@ -289,7 +297,7 @@ export type Database = {
           is_archived: boolean
           is_pinned: boolean
           likes: string[] | null
-          media: Json
+          media: NonNullable<Json>
           media_type: string | null
           media_url: string | null
           scheduled_at: string | null
@@ -298,6 +306,7 @@ export type Database = {
           updated_at: string
           user_id: string
         }
+        ComputedFields: never
         Insert: {
           category?: string | null
           created_at?: string
@@ -308,7 +317,7 @@ export type Database = {
           is_archived?: boolean
           is_pinned?: boolean
           likes?: string[] | null
-          media?: Json
+          media?: NonNullable<Json>
           media_type?: string | null
           media_url?: string | null
           scheduled_at?: string | null
@@ -327,7 +336,7 @@ export type Database = {
           is_archived?: boolean
           is_pinned?: boolean
           likes?: string[] | null
-          media?: Json
+          media?: NonNullable<Json>
           media_type?: string | null
           media_url?: string | null
           scheduled_at?: string | null
@@ -349,6 +358,7 @@ export type Database = {
           is_moderator: boolean | null
           kek_country_code: string | null
         }
+        ComputedFields: never
         Insert: {
           avatar?: string | null
           badges?: string[] | null
@@ -375,15 +385,16 @@ export type Database = {
         Row: {
           created_at: string
           id: string
-          media: Json
+          media: NonNullable<Json>
           post_id: string
           quote_text: string | null
           user_id: string
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           id?: string
-          media?: Json
+          media?: NonNullable<Json>
           post_id: string
           quote_text?: string | null
           user_id: string
@@ -391,7 +402,7 @@ export type Database = {
         Update: {
           created_at?: string
           id?: string
-          media?: Json
+          media?: NonNullable<Json>
           post_id?: string
           quote_text?: string | null
           user_id?: string
@@ -412,6 +423,7 @@ export type Database = {
           updated_at: string
           value: string
         }
+        ComputedFields: never
         Insert: {
           key: string
           updated_at?: string
@@ -434,13 +446,14 @@ export type Database = {
           recording_url: string | null
           room_name: string
           screen_recording_url: string | null
-          segments: Json
+          segments: NonNullable<Json>
           started_at: string
           status: string
           thumbnail_url: string | null
           title: string
           viewer_count: number | null
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           duration_seconds?: number | null
@@ -450,7 +463,7 @@ export type Database = {
           recording_url?: string | null
           room_name: string
           screen_recording_url?: string | null
-          segments?: Json
+          segments?: NonNullable<Json>
           started_at?: string
           status?: string
           thumbnail_url?: string | null
@@ -466,7 +479,7 @@ export type Database = {
           recording_url?: string | null
           room_name?: string
           screen_recording_url?: string | null
-          segments?: Json
+          segments?: NonNullable<Json>
           started_at?: string
           status?: string
           thumbnail_url?: string | null
@@ -485,6 +498,7 @@ export type Database = {
           status: string
           title: string
         }
+        ComputedFields: never
         Insert: {
           ended_at?: string | null
           host_name: string
@@ -511,7 +525,7 @@ export type Database = {
     }
     Functions: {
       kek_post_scoreboard: {
-        Args: never
+        Args: Record<PropertyKey, never>
         Returns: {
           country_code: string
           posts: number
@@ -519,7 +533,7 @@ export type Database = {
         }[]
       }
       yfere_post_scoreboard: {
-        Args: never
+        Args: Record<PropertyKey, never>
         Returns: {
           country_code: string
           posts: number
